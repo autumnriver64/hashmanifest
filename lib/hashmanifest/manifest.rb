@@ -64,7 +64,7 @@ module HashManifest
         digest, path = parts
         path = path.sub(/\A\*/, "").strip
         raise HashManifest::Error, "empty path on manifest line #{index + 1}" if path.empty?
-        if path.start_with?("/") || path.match?(/\A[A-Za-z]:[\\\/]/) || path.split("/").include?("..")
+        if path.start_with?("/") || path.match?(/\A[A-Za-z]:[\\\/]/) || path.split(%r{[\\/]}).include?("..")
           raise HashManifest::Error, "unsafe path on manifest line #{index + 1}"
         end
 
@@ -95,8 +95,15 @@ module HashManifest
 
       if strict
         actual_files = self.class.collect_files(base, verify_ignores + DEFAULT_IGNORES)
-        result[:extra] = actual_files - expected.keys
+        manifest_relative = self.class.relative_path_within(base, manifest_path)
+        actual_files.delete(manifest_relative) if manifest_relative
+        result[:extra] = (actual_files - expected.keys).sort
       end
+
+      result[:ok].sort!
+      result[:changed].sort!
+      result[:missing].sort!
+      result[:extra].sort!
 
       result
     end
@@ -133,6 +140,17 @@ module HashManifest
             File.fnmatch?(pattern, File.basename(relative_path), File::FNM_DOTMATCH)
         end
       end
+    end
+
+    def self.relative_path_within(base, path)
+      base_path = Pathname.new(File.expand_path(base))
+      target_path = Pathname.new(File.expand_path(path))
+      relative = target_path.relative_path_from(base_path).to_s
+      return nil if relative == "." || relative.start_with?("..") || relative.start_with?("/")
+
+      relative.split(File::SEPARATOR).join("/")
+    rescue ArgumentError
+      nil
     end
 
     private
