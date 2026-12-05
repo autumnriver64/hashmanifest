@@ -1,0 +1,5 @@
+#!/usr/bin/env ruby
+
+require_relative "../lib/hashmanifest"
+
+exit HashManifest::CLI.new(ARGV).run
