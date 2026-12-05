@@ -68,4 +68,34 @@ class TestManifest < Minitest::Test
     assert_empty result[:changed]
     assert_empty result[:missing]
   end
+
+  def test_instance_ignores_apply_to_strict_verification
+    manifest_path = File.join(@directory, "manifest.txt")
+    manifest = HashManifest::Manifest.new(@directory, ignores: ["extra.txt"])
+    manifest.generate(output: manifest_path)
+    File.write(File.join(@directory, "extra.txt"), "unexpected")
+
+    result = manifest.verify(manifest_path, strict: true)
+
+    assert_empty result[:extra]
+  end
+
+  def test_ignore_pattern_with_trailing_slash
+    FileUtils.mkdir_p(File.join(@directory, "tmp"))
+    File.write(File.join(@directory, "tmp", "x.txt"), "x")
+    manifest = HashManifest::Manifest.new(@directory, ignores: ["tmp/"])
+
+    entries = manifest.generate(output: File.join(@directory, "manifest.txt"))
+
+    assert_equal ["a.txt", "sub/b.txt"], entries.map { |entry| entry[:path] }
+  end
+
+  def test_verify_rejects_unsafe_manifest_path
+    manifest_path = File.join(@directory, "bad.manifest")
+    File.write(manifest_path, ("0" * 64) + "  ../outside.txt\n")
+
+    assert_raises(HashManifest::Error) do
+      HashManifest::Manifest.new(@directory).verify(manifest_path)
+    end
+  end
 end

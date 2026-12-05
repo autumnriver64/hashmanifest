@@ -25,7 +25,7 @@ module HashManifest
       else
         raise Error, "unknown command: #{command}"
       end
-    rescue Error, OptionParser::InvalidOption, Errno::ENOENT => error
+    rescue HashManifest::Error, OptionParser::ParseError, Errno::SystemCallError, IOError, ArgumentError => error
       @error.puts "hashmanifest: #{error.message}"
       2
     end

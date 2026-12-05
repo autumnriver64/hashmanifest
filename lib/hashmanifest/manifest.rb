@@ -42,6 +42,7 @@ module HashManifest
       base = root ? File.expand_path(root) : File.dirname(manifest_path)
       selected_algorithm = (algorithm || @algorithm).to_s.downcase
       HashManifest.algorithm_class(selected_algorithm)
+      verify_ignores = @ignores + Array(ignores)
 
       lines = File.readlines(manifest_path, chomp: true)
       if lines.first&.lstrip&.start_with?("#")
@@ -63,6 +64,9 @@ module HashManifest
         digest, path = parts
         path = path.sub(/\A\*/, "").strip
         raise HashManifest::Error, "empty path on manifest line #{index + 1}" if path.empty?
+        if path.start_with?("/") || path.match?(/\A[A-Za-z]:[\\\/]/) || path.split("/").include?("..")
+          raise HashManifest::Error, "unsafe path on manifest line #{index + 1}"
+        end
 
         expected[path] = digest.downcase
       end
@@ -90,7 +94,7 @@ module HashManifest
       end
 
       if strict
-        actual_files = self.class.collect_files(base, Array(ignores) + DEFAULT_IGNORES)
+        actual_files = self.class.collect_files(base, verify_ignores + DEFAULT_IGNORES)
         result[:extra] = actual_files - expected.keys
       end
 
@@ -120,9 +124,14 @@ module HashManifest
     end
 
     def self.ignored?(relative_path, patterns)
-      Array(patterns).any? do |pattern|
-        File.fnmatch?(pattern, relative_path, File::FNM_PATHNAME | File::FNM_DOTMATCH) ||
-          File.fnmatch?(pattern, File.basename(relative_path), File::FNM_DOTMATCH)
+      Array(patterns).any? do |raw_pattern|
+        pattern = raw_pattern.to_s
+        if pattern.end_with?("/")
+          relative_path == pattern.chomp("/") || relative_path.start_with?(pattern)
+        else
+          File.fnmatch?(pattern, relative_path, File::FNM_PATHNAME | File::FNM_DOTMATCH) ||
+            File.fnmatch?(pattern, File.basename(relative_path), File::FNM_DOTMATCH)
+        end
       end
     end
 
