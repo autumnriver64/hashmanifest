@@ -64,7 +64,9 @@ module HashManifest
         digest, path = parts
         path = path.sub(/\A\*/, "").strip
         raise HashManifest::Error, "empty path on manifest line #{index + 1}" if path.empty?
-        if path.start_with?("/") || path.match?(/\A[A-Za-z]:[\\\/]/) || path.split(%r{[\\/]}).include?("..")
+        if path.include?("\0") || path.match?(/[\r\n]/) ||
+           path.start_with?("/") || path.match?(/\A[A-Za-z]:[\\\/]/) ||
+           path.match?(/\A[\\]{2}/) || path.split(%r{[\\/]}).include?("..")
           raise HashManifest::Error, "unsafe path on manifest line #{index + 1}"
         end
 
@@ -117,7 +119,9 @@ module HashManifest
         next if File.symlink?(full_path)
         next unless File.file?(full_path)
 
-        relative_path = full_path[root.length + 1..]
+        prefix = root == File::SEPARATOR ? File::SEPARATOR : root + File::SEPARATOR
+        next unless full_path.start_with?(prefix)
+        relative_path = full_path[prefix.length..]
         next if relative_path.nil? || relative_path.empty?
         relative_path = relative_path.split(File::SEPARATOR).join("/")
 
@@ -165,10 +169,11 @@ module HashManifest
       output_path = File.expand_path(output)
       return nil if output_path == @root
 
-      prefix = @root + File::SEPARATOR
+      prefix = @root == File::SEPARATOR ? File::SEPARATOR : @root + File::SEPARATOR
       return nil unless output_path.start_with?(prefix)
 
-      Pathname.new(output_path).relative_path_from(Pathname.new(@root)).to_s
+      relative = Pathname.new(output_path).relative_path_from(Pathname.new(@root)).to_s
+      relative.split(File::SEPARATOR).join("/")
     rescue ArgumentError
       nil
     end
